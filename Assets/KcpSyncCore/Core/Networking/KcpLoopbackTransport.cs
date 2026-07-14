@@ -4,8 +4,9 @@ using kcp2k;
 namespace KcpSyncCore.Networking
 {
     /// <summary>
-    /// 在确定性弱网数据报之上运行真实 kcp2k 状态机。
-    /// 客户端输入走可靠 KCP，保证权威端最终拿到连续输入；服务端快照保留不可靠语义，
+    /// 在确定性弱网数据报之上运行 kcp2k 低层状态机。
+    /// 客户端输入走可靠 KCP；在链路恢复且会话持续推进的前提下，未确认输入会按序重传并交付。
+    /// 服务端快照保留不可靠语义，
     /// 因为过期世界状态不应通过队头阻塞拖住更新鲜的快照。
     /// </summary>
     public sealed class KcpLoopbackTransport : ISyncTransport
