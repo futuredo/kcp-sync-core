@@ -136,7 +136,8 @@ namespace KcpSyncCore.Sync
         private void SendInputWindow(in PlayerInput newest)
         {
             // 最新输入立即发送，同时从“客户端已知 ACK + 1”开始捎带最老的未确认输入。
-            // KCP 已提供可靠传输，这层冗余仍有作品集价值：展示 ACK 剪枝语义，并缩短极端丢包下的恢复等待。
+            // KCP 已负责可靠交付；输入批仍从最老未确认 Tick 开始打包，以明确 ACK 剪枝边界，
+            // 并降低极端丢包下等待重传的恢复延迟。
             Span<PlayerInput> batch = stackalloc PlayerInput[MaxInputBatch];
             int count = 0;
             batch[count++] = newest;

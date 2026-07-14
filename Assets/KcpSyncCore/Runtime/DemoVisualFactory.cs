@@ -127,7 +127,7 @@ namespace KcpSyncCore.Runtime
 
         public static Camera CreateCamera(Transform parent)
         {
-            GameObject cameraObject = new GameObject("Portfolio Camera");
+            GameObject cameraObject = new GameObject("Simulation Camera");
             cameraObject.transform.SetParent(parent, false);
             cameraObject.transform.position = new Vector3(0f, 15.5f, -16.5f);
             cameraObject.transform.LookAt(new Vector3(0f, 0f, 0f));

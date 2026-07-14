@@ -1,6 +1,7 @@
 using System.IO;
 using KcpSyncCore.Runtime;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -8,7 +9,7 @@ using UnityEngine.SceneManagement;
 namespace KcpSyncCore.Editor
 {
     /// <summary>
-    /// Creates the reproducible portfolio scene used by both the menu and CI/batch mode.
+    /// Creates the reproducible demo scene used by both the menu and CI/batch mode.
     /// 场景资产刻意保持最小：只保存一个 NetworkSyncDemo bootstrap，
     /// 相机、灯光、赛道、角色与 HUD 均由 Runtime 在启动时程序化生成。
     /// 菜单与批处理共用同一入口，避免手工场景状态成为不可复现的构建依赖。
@@ -41,9 +42,10 @@ namespace KcpSyncCore.Editor
                 new EditorBuildSettingsScene(ScenePath, true)
             };
 
-            PlayerSettings.companyName = "futuredo Portfolio";
+            PlayerSettings.companyName = "futuredo";
             PlayerSettings.productName = "KCP Sync Core - Prediction Lab";
             PlayerSettings.bundleVersion = "1.0.0";
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.futuredo.kcpsynccore");
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();

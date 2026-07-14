@@ -155,7 +155,7 @@ namespace KcpSyncCore.Runtime
             GUI.Label(new Rect(x + 214f, 294f, 86f, 26f), data.LastCorrectionError.ToString("0.000") + " m", data.LastCorrectionError > 0.05f ? _amberValue : _cyanValue);
             DrawErrorGraph(new Rect(x + 20f, 326f, 280f, 66f));
 
-            GUI.Label(new Rect(x + 20f, 407f, 172f, 20f), text.CoreHotPathGc, _label);
+            GUI.Label(new Rect(x + 20f, 407f, 172f, 20f), text.CoreAllocationPerTick, _label);
             GUI.Label(new Rect(x + 190f, 403f, 110f, 26f), data.CoreAllocatedBytes + " B", data.CoreAllocatedBytes == 0 ? _cyanValue : _amberValue);
             GUI.Label(new Rect(x + 20f, 435f, 172f, 20f), text.JitterBuffer, _label);
             GUI.Label(new Rect(x + 190f, 431f, 110f, 26f), data.SnapshotBufferDepth.ToString("0.0") + " " + text.FramesUnit, _value);

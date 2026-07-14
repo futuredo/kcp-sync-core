@@ -99,7 +99,7 @@ namespace KcpSyncCore.Runtime
         public readonly string Corrections;
         public readonly string HitConfirms;
         public readonly string LastCorrectionError;
-        public readonly string CoreHotPathGc;
+        public readonly string CoreAllocationPerTick;
         public readonly string JitterBuffer;
         public readonly string FramesUnit;
         public readonly string TimeDilation;
@@ -109,7 +109,7 @@ namespace KcpSyncCore.Runtime
 
         public TelemetryText(
             string title, string localTick, string serverAck, string inputLead, string ticksUnit,
-            string corrections, string hitConfirms, string lastCorrectionError, string coreHotPathGc,
+            string corrections, string hitConfirms, string lastCorrectionError, string coreAllocationPerTick,
             string jitterBuffer, string framesUnit, string timeDilation, string presentationFps,
             string fpsUnit, string stateHash)
         {
@@ -121,7 +121,7 @@ namespace KcpSyncCore.Runtime
             Corrections = corrections;
             HitConfirms = hitConfirms;
             LastCorrectionError = lastCorrectionError;
-            CoreHotPathGc = coreHotPathGc;
+            CoreAllocationPerTick = coreAllocationPerTick;
             JitterBuffer = jitterBuffer;
             FramesUnit = framesUnit;
             TimeDilation = timeDilation;
@@ -167,7 +167,7 @@ namespace KcpSyncCore.Runtime
         private static readonly DemoTextPack English = new DemoTextPack(
             new HeaderText(
                 "KCP // STATE SYNC CORE",
-                "DETERMINISTIC TICK · CLIENT PREDICTION · RECONCILIATION · ZERO-GC HOT PATH",
+                "DETERMINISTIC TICK · CLIENT PREDICTION · RECONCILIATION · ALLOCATION TELEMETRY",
                 "● PREDICTION ONLINE",
                 "● PREDICTION BYPASSED",
                 "中文"),
@@ -177,7 +177,7 @@ namespace KcpSyncCore.Runtime
                 "RESENT", "QUEUE HIGH", "OVERFLOW"),
             new TelemetryText(
                 "ROLLBACK TELEMETRY", "LOCAL TICK", "SERVER ACK", "INPUT LEAD", "ticks", "CORRECTIONS",
-                "HIT CONFIRMS", "LAST CORRECTION ERROR", "CORE HOT-PATH GC", "JITTER BUFFER", "frames",
+                "HIT CONFIRMS", "LAST CORRECTION ERROR", "CORE ALLOC / TICK", "JITTER BUFFER", "frames",
                 "TIME DILATION", "PRESENTATION FPS", "fps", "STATE HASH"),
             new HelpText(
                 "WASD / ARROWS  MOVE     J  JUMP     SPACE  FIRE PREDICTED PROJECTILE     R  INJECT AUTHORITY CORRECTION     P  TOGGLE PREDICTION     L  中文 / EN",
@@ -190,7 +190,7 @@ namespace KcpSyncCore.Runtime
         private static readonly DemoTextPack Chinese = new DemoTextPack(
             new HeaderText(
                 "KCP // 状态同步核心",
-                "确定性 TICK · 客户端预测 · 回滚校正 · 核心热路径零 GC",
+                "确定性 TICK · 客户端预测 · 回滚校正 · 分配监测",
                 "● 预测已启用",
                 "● 预测已旁路",
                 "EN"),
@@ -200,7 +200,7 @@ namespace KcpSyncCore.Runtime
                 "重传输入", "队列峰值", "缓冲溢出"),
             new TelemetryText(
                 "回滚遥测", "本地帧", "服务端确认", "输入领先", "帧", "校正次数",
-                "命中确认", "最近校正误差", "核心热路径 GC", "抖动缓冲", "帧",
+                "命中确认", "最近校正误差", "核心分配 / TICK", "抖动缓冲", "帧",
                 "时间膨胀", "表现帧率", "FPS", "状态哈希"),
             new HelpText(
                 "WASD / 方向键  移动     J  跳跃     空格  发射预测弹丸     R  注入权威校正     P  切换预测     L  中 / EN",

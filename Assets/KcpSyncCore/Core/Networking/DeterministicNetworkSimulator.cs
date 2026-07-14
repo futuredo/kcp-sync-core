@@ -43,9 +43,9 @@ namespace KcpSyncCore.Networking
     }
 
     /// <summary>
-    /// Preallocated, deterministic two-way datagram scheduler used by the portfolio sandbox.
-    /// It deliberately models an unreliable UDP boundary; reliability is built above it by
-    /// repeatedly sending unacknowledged input ticks (a KCP-style send window).
+    /// Preallocated, deterministic two-way datagram scheduler used by the synchronization lab.
+    /// It models an unreliable UDP boundary. KcpLoopbackTransport supplies reliable input
+    /// delivery through kcp2k, while snapshots remain sequenced and unreliable.
     /// </summary>
     public sealed class DeterministicNetworkSimulator : ISyncTransport
     {
