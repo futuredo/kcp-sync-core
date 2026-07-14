@@ -37,6 +37,7 @@ namespace KcpSyncCore.Protocol
         public Fp Height;
         public Fp VerticalVelocity;
         public Fp Facing;
+        /// <summary>该实体状态最后执行的玩家输入 Tick；世界时间由 WorldSnapshot.ServerWorldTick 单独携带。</summary>
         public uint Tick;
     }
 
@@ -44,6 +45,9 @@ namespace KcpSyncCore.Protocol
     public struct WorldSnapshot
     {
         public uint Sequence;
+        /// <summary>权威世界的固定逻辑 Tick，与任何单个玩家的输入确认进度相互独立。</summary>
+        public uint ServerWorldTick;
+        /// <summary>该玩家最后一个已按顺序执行的输入 Tick，仅用于输入确认与预测重演。</summary>
         public uint LastProcessedInputTick;
         public EntityState Player;
         public FpVector2 TargetPosition;

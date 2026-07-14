@@ -60,6 +60,51 @@ namespace KcpSyncCore.Tests
         }
 
         [Test]
+        public void Reset_RestoresSeededLossAndJitterSequence()
+        {
+            DeterministicNetworkSimulator network = new DeterministicNetworkSimulator(0xDEADBEEFu);
+            network.Configure(90, 35, 40);
+            byte[] payload = { 7, 8, 9 };
+            bool[] firstRun = new bool[64];
+            bool[] secondRun = new bool[64];
+
+            for (int i = 0; i < firstRun.Length; i++)
+            {
+                firstRun[i] = network.Send(NetworkDirection.ClientToServer, payload);
+            }
+
+            network.Reset();
+            for (int i = 0; i < secondRun.Length; i++)
+            {
+                secondRun[i] = network.Send(NetworkDirection.ClientToServer, payload);
+            }
+
+            CollectionAssert.AreEqual(firstRun, secondRun,
+                "Reset must rewind the seeded fault schedule so a captured scenario is exactly reproducible.");
+        }
+
+        [Test]
+        public void UndersizedReceiveBuffer_DropsPoisonPacketWithoutBlockingLaterDatagrams()
+        {
+            DeterministicNetworkSimulator network = new DeterministicNetworkSimulator(123u);
+            network.Configure(baseLatencyMs: 0, jitterMs: 0, lossPercent: 0);
+            byte[] oversized = new byte[10];
+            byte[] valid = { 1, 2, 3 };
+
+            Assert.That(network.Send(NetworkDirection.ServerToClient, oversized), Is.True);
+            Assert.That(network.TryReceive(NetworkDirection.ServerToClient, new byte[4], out int rejectedLength), Is.False);
+            Assert.That(rejectedLength, Is.Zero);
+            Assert.That(network.Stats.QueuedPackets, Is.Zero);
+            Assert.That(network.Stats.PacketsDropped, Is.EqualTo(1L));
+
+            byte[] destination = new byte[4];
+            Assert.That(network.Send(NetworkDirection.ServerToClient, valid), Is.True);
+            Assert.That(network.TryReceive(NetworkDirection.ServerToClient, destination, out int deliveredLength), Is.True);
+            Assert.That(deliveredLength, Is.EqualTo(valid.Length));
+            CollectionAssert.AreEqual(valid, new ArraySegment<byte>(destination, 0, deliveredLength));
+        }
+
+        [Test]
         public void KcpInputChannel_RetransmitsSingleMessageThroughHeavyLoss()
         {
             KcpLoopbackTransport transport = new KcpLoopbackTransport(0x51A7E77u);

@@ -59,6 +59,7 @@ namespace KcpSyncCore.Networking
         private readonly bool[] _occupied = new bool[Capacity];
 
         private long _nowMs;
+        private readonly uint _initialRandomState;
         private uint _randomState;
         private int _queued;
         private int _highWatermark;
@@ -75,7 +76,8 @@ namespace KcpSyncCore.Networking
 
         public DeterministicNetworkSimulator(uint randomSeed = 0xC0FFEEu)
         {
-            _randomState = randomSeed == 0 ? 1u : randomSeed;
+            _initialRandomState = randomSeed == 0 ? 1u : randomSeed;
+            _randomState = _initialRandomState;
             for (int i = 0; i < Capacity; i++)
             {
                 _payloads[i] = new byte[MaxPacketSize];
@@ -164,6 +166,12 @@ namespace KcpSyncCore.Networking
             length = _lengths[selected];
             if (destination.Length < length)
             {
+                // 调用方缓冲不足意味着该数据报无法被本端消费。若保留在槽中，它会永久成为
+                // “最早到期包”并阻塞同方向后续数据；因此显式丢弃并计入 dropped。
+                _occupied[selected] = false;
+                _lengths[selected] = 0;
+                _queued--;
+                _dropped++;
                 length = 0;
                 return false;
             }
@@ -181,6 +189,7 @@ namespace KcpSyncCore.Networking
             Array.Clear(_occupied, 0, _occupied.Length);
             Array.Clear(_lengths, 0, _lengths.Length);
             _nowMs = 0;
+            _randomState = _initialRandomState;
             _queued = 0;
             _highWatermark = 0;
             _sent = 0;

@@ -6,6 +6,18 @@ namespace KcpSyncCore.Tests
     public sealed class FixedPointDeterminismTests
     {
         [Test]
+        public void LerpAngleDegrees_CrossesWrapBoundaryAlongShortestArc()
+        {
+            Fp halfwayForward = Fp.LerpAngleDegrees(Fp.FromInt(180), Fp.FromInt(-135), Fp.FromRatio(1, 2));
+            Fp halfwayReverse = Fp.LerpAngleDegrees(Fp.FromInt(-135), Fp.FromInt(180), Fp.FromRatio(1, 2));
+
+            Assert.That(halfwayForward.Raw, Is.EqualTo(Fp.FromRatio(-315, 2).Raw));
+            Assert.That(halfwayReverse.Raw, Is.EqualTo(Fp.FromRatio(-315, 2).Raw));
+            Assert.That(Fp.LerpAngleDegrees(Fp.FromInt(170), Fp.FromInt(-170), Fp.FromRatio(1, 2)).Raw,
+                Is.EqualTo(Fp.FromInt(180).Raw));
+        }
+
+        [Test]
         public void ExactBinaryFractions_KeepExpectedRawRepresentation()
         {
             Fp one = Fp.FromInt(1);

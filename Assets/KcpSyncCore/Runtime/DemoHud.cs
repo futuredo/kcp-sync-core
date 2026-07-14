@@ -1,3 +1,4 @@
+using KcpSyncCore.Networking;
 using UnityEngine;
 
 namespace KcpSyncCore.Runtime
@@ -5,7 +6,10 @@ namespace KcpSyncCore.Runtime
     internal struct DemoHudData
     {
         public bool PredictionEnabled;
+        public bool RealUdp;
+        public UdpConnectionState ConnectionState;
         public uint LocalTick;
+        public uint ObservedServerWorldTick;
         public uint ServerAckTick;
         public uint InputLead;
         public int CorrectionCount;
@@ -70,6 +74,10 @@ namespace KcpSyncCore.Runtime
             GUI.Box(header, GUIContent.none, _panel);
             GUI.Label(new Rect(38f, 24f, 520f, 28f), text.Header.Title, _title);
             GUI.Label(new Rect(39f, 51f, 650f, 20f), text.Header.Subtitle, _subtitle);
+            GUI.Label(
+                new Rect(width - 570f, 31f, 200f, 34f),
+                GetTransportLabel(data.RealUdp, data.ConnectionState, in text.Header),
+                data.RealUdp && data.ConnectionState != UdpConnectionState.Connected ? _badgeOff : _badgeOn);
             if (GUI.Button(new Rect(width - 355f, 32f, 92f, 28f), text.Header.SwitchLanguage, _button))
             {
                 languageToggleRequested = true;
@@ -89,7 +97,9 @@ namespace KcpSyncCore.Runtime
         {
             Rect panel = new Rect(18f, 96f, 330f, 442f);
             GUI.Box(panel, GUIContent.none, _panel);
-            GUI.Label(new Rect(38f, 112f, 280f, 24f), text.Title, _subtitle);
+            GUI.Label(new Rect(38f, 112f, 280f, 24f), data.RealUdp ? text.RealUdpTitle : text.Title, _subtitle);
+            bool previousEnabled = GUI.enabled;
+            GUI.enabled = previousEnabled && !data.RealUdp;
             GUI.Label(new Rect(38f, 142f, 190f, 20f), text.BaseLatency, _label);
             GUI.Label(new Rect(242f, 140f, 78f, 22f), latencyMs + " ms", _cyanValue);
             int nextLatency = Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(38f, 166f, 282f, 18f), latencyMs, 0f, 300f));
@@ -108,18 +118,28 @@ namespace KcpSyncCore.Runtime
                 changed = true;
             }
 
-            GUI.Label(new Rect(38f, 306f, 280f, 20f), text.Presets, _label);
-            if (GUI.Button(new Rect(38f, 332f, 86f, 31f), text.LanPreset, _button))
+            if (data.RealUdp)
             {
-                latencyMs = 18; jitterMs = 2; lossPercent = 0; changed = true;
+                GUI.enabled = previousEnabled;
+                GUI.Label(new Rect(38f, 306f, 282f, 54f), text.RealUdpNote, _mini);
             }
-            if (GUI.Button(new Rect(134f, 332f, 86f, 31f), text.MobilePreset, _button))
+            else
             {
-                latencyMs = 105; jitterMs = 38; lossPercent = 5; changed = true;
-            }
-            if (GUI.Button(new Rect(230f, 332f, 90f, 31f), text.ChaosPreset, _button))
-            {
-                latencyMs = 200; jitterMs = 80; lossPercent = 12; changed = true;
+                GUI.Label(new Rect(38f, 306f, 280f, 20f), text.Presets, _label);
+                if (GUI.Button(new Rect(38f, 332f, 86f, 31f), text.LanPreset, _button))
+                {
+                    latencyMs = 18; jitterMs = 2; lossPercent = 0; changed = true;
+                }
+                if (GUI.Button(new Rect(134f, 332f, 86f, 31f), text.MobilePreset, _button))
+                {
+                    latencyMs = 105; jitterMs = 38; lossPercent = 5; changed = true;
+                }
+                if (GUI.Button(new Rect(230f, 332f, 90f, 31f), text.ChaosPreset, _button))
+                {
+                    latencyMs = 200; jitterMs = 80; lossPercent = 12; changed = true;
+                }
+
+                GUI.enabled = previousEnabled;
             }
 
             GUI.Label(new Rect(38f, 386f, 142f, 20f), text.PacketsTx, _label);
@@ -143,7 +163,8 @@ namespace KcpSyncCore.Runtime
             GUI.Label(new Rect(x + 20f, 150f, 136f, 20f), text.LocalTick, _label);
             GUI.Label(new Rect(x + 160f, 146f, 140f, 26f), data.LocalTick.ToString(), _cyanValue);
             GUI.Label(new Rect(x + 20f, 178f, 136f, 20f), text.ServerAck, _label);
-            GUI.Label(new Rect(x + 160f, 174f, 140f, 26f), data.ServerAckTick.ToString(), _value);
+            // 同时显示世界时钟与玩家输入确认，直观暴露二者在弱网下相互独立的语义。
+            GUI.Label(new Rect(x + 160f, 174f, 140f, 26f), data.ObservedServerWorldTick + " / " + data.ServerAckTick, _value);
             GUI.Label(new Rect(x + 20f, 206f, 136f, 20f), text.InputLead, _label);
             GUI.Label(new Rect(x + 160f, 202f, 140f, 26f), data.InputLead + " " + text.TicksUnit, _amberValue);
             GUI.Label(new Rect(x + 20f, 234f, 136f, 20f), text.Corrections, _label);
@@ -196,6 +217,20 @@ namespace KcpSyncCore.Runtime
             if (height < 650f || width < 950f) return;
             GUI.Label(new Rect(width * 0.5f - 210f, 102f, 420f, 26f), predictionEnabled ? text.PredictedPathActive : text.PredictedPathDisabled, predictionEnabled ? _cyanValue : _amberValue);
             GUI.Label(new Rect(width * 0.5f - 210f, height * 0.61f, 420f, 26f), text.RawPath, _amberValue);
+        }
+
+        private static string GetTransportLabel(bool realUdp, UdpConnectionState state, in HeaderText text)
+        {
+            if (!realUdp) return text.TransportLoopback;
+            switch (state)
+            {
+                case UdpConnectionState.Connected:
+                    return text.TransportConnected;
+                case UdpConnectionState.TimedOut:
+                    return text.TransportTimedOut;
+                default:
+                    return text.TransportConnecting;
+            }
         }
 
         private void EnsureStyles()

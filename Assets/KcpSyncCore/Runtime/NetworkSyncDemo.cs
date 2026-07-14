@@ -1,4 +1,6 @@
+using System;
 using KcpSyncCore.Math;
+using KcpSyncCore.Networking;
 using KcpSyncCore.Protocol;
 using KcpSyncCore.Simulation;
 using KcpSyncCore.Sync;
@@ -8,7 +10,7 @@ using UnityEngine.Rendering;
 namespace KcpSyncCore.Runtime
 {
     /// <summary>
-    /// Unity 侧只负责输入采样与表现。SyncSession 独占逻辑时间、确定性状态和网络推进；
+    /// Unity 侧只负责输入采样与表现。IClientSyncSession 独占逻辑时间、确定性状态和网络推进；
     /// 本组件以固定 Tick 注入量化输入，再把只读状态快照投影到 Transform。
     /// Unity is deliberately only a presenter; deterministic simulation stays inside SyncSession.
     /// </summary>
@@ -20,14 +22,16 @@ namespace KcpSyncCore.Runtime
         private const float SnapshotLaneZ = -3.65f;
         private const byte JumpButton = 1 << 0;
         private const byte FireButton = 1 << 1;
-        private const int PendingRawShotCapacity = 8;
 
         [Header("Weak network defaults")]
         [SerializeField, Range(0, 300)] private int latencyMs = 105;
         [SerializeField, Range(0, 120)] private int jitterMs = 38;
         [SerializeField, Range(0, 35)] private int lossPercent = 5;
 
-        private SyncSession _session;
+        private IClientSyncSession _session;
+        private SyncSession _loopbackSession;
+        private UdpKcpClientTransport _udpClientTransport;
+        private NetworkLaunchOptions _launchOptions;
         private DemoVisualFactory.Palette _palette;
         private DemoVisualFactory.ArenaView _arenaView;
         private Transform _visualRoot;
@@ -47,16 +51,24 @@ namespace KcpSyncCore.Runtime
         private float _correctionPulse;
         private float _fps = 60f;
         private int _lastCorrectionCount;
+        private int _lastObservedHitCount;
         private bool _jumpQueued;
         private bool _fireQueued;
-        private readonly float[] _pendingRawShots = new float[PendingRawShotCapacity];
-        private int _pendingRawShotCursor;
+        private UdpConnectionState _lastUdpConnectionState;
+        private bool _hasReportedUdpConnectionState;
+        private float _nextUdpTelemetryLogTime;
 
-        public SyncSession Session => _session;
+        /// <summary>表现层只依赖客户端可见合同，不会因运行模式切换而获得服务端内部状态。</summary>
+        public IClientSyncSession Session => _session;
+
+        /// <summary>仅本地回环模式非空，用于 Editor 诊断和显式的权威误差注入。</summary>
+        public SyncSession LoopbackSession => _loopbackSession;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsureDemoExists()
         {
+            NetworkLaunchOptions options = NetworkLaunchOptions.Parse(Environment.GetCommandLineArgs());
+            if (options.Mode == NetworkLaunchMode.DedicatedServer) return;
             if (FindFirstObjectByType<NetworkSyncDemo>() != null) return;
             GameObject bootstrap = new GameObject("KCP Sync Core Demo");
             bootstrap.AddComponent<NetworkSyncDemo>();
@@ -64,15 +76,36 @@ namespace KcpSyncCore.Runtime
 
         private void Awake()
         {
+            _launchOptions = NetworkLaunchOptions.Parse(Environment.GetCommandLineArgs());
+            // Dedicated Server 的场景里仍保留同一个 bootstrap 组件，但绝不创建 Camera、HUD 或预测客户端。
+            if (_launchOptions.Mode == NetworkLaunchMode.DedicatedServer)
+            {
+                enabled = false;
+                return;
+            }
+
             Application.runInBackground = true;
             Application.targetFrameRate = 120;
             QualitySettings.vSyncCount = 0;
 
             DemoLocalization.Initialize();
-            _session = new SyncSession();
-            _session.ConfigureNetwork(latencyMs, jitterMs, lossPercent);
+            if (_launchOptions.Mode == NetworkLaunchMode.UdpClient)
+            {
+                _udpClientTransport = new UdpKcpClientTransport(_launchOptions.Host, _launchOptions.Port);
+                _session = new RemoteClientSession(_udpClientTransport);
+                latencyMs = 0;
+                jitterMs = 0;
+                lossPercent = 0;
+                Debug.Log($"[KCP Sync Client] connecting remote={_launchOptions.Host}:{_launchOptions.Port} localPort={_udpClientTransport.LocalPort}");
+            }
+            else
+            {
+                _loopbackSession = new SyncSession();
+                _session = _loopbackSession;
+                _session.ConfigureNetwork(latencyMs, jitterMs, lossPercent);
+            }
+
             _hud = new DemoHud();
-            for (int i = 0; i < _pendingRawShots.Length; i++) _pendingRawShots[i] = -1f;
             BuildPresentation();
         }
 
@@ -83,8 +116,8 @@ namespace KcpSyncCore.Runtime
             _fps = Mathf.Lerp(_fps, dt > 0.0001f ? 1f / dt : _fps, 0.05f);
             ReadHotkeys();
             AdvanceLogic(dt);
+            ReportUdpConnection();
             PresentState(dt);
-            TickDelayedRawShots(dt);
 
             if (_projectilePool.Tick(dt)) _impactStrength = 1f;
             _impactStrength = Mathf.MoveTowards(_impactStrength, 0f, dt * 2.7f);
@@ -97,9 +130,9 @@ namespace KcpSyncCore.Runtime
             if (_session == null || _hud == null) return;
             DemoHudData data = BuildHudData();
             bool networkChanged = _hud.Draw(data, ref latencyMs, ref jitterMs, ref lossPercent, out bool languageToggleRequested);
-            if (networkChanged)
+            if (networkChanged && _loopbackSession != null)
             {
-                _session.ConfigureNetwork(latencyMs, jitterMs, lossPercent);
+                _loopbackSession.ConfigureNetwork(latencyMs, jitterMs, lossPercent);
             }
             if (languageToggleRequested)
             {
@@ -124,9 +157,13 @@ namespace KcpSyncCore.Runtime
 
             if (Input.GetKeyDown(KeyCode.R))
             {
-                FpVector2 correction = new FpVector2(Fp.FromFloat(1.35f), Fp.FromFloat(-0.55f));
-                _session.InjectAuthorityCorrection(correction);
-                _correctionPulse = 1f;
+                // 真实 UDP 客户端不能跨进程直接修改服务端状态；R 只是回环沙盒的可控测试钩子。
+                if (_loopbackSession != null)
+                {
+                    FpVector2 correction = new FpVector2(Fp.FromFloat(1.35f), Fp.FromFloat(-0.55f));
+                    _loopbackSession.InjectAuthorityCorrection(correction);
+                    _correctionPulse = 1f;
+                }
             }
 
             if (Input.GetKeyDown(KeyCode.F1)) ApplyNetworkPreset(18, 2, 0);
@@ -175,6 +212,20 @@ namespace KcpSyncCore.Runtime
                 _lastCorrectionCount = corrections;
                 _correctionPulse = 1f;
                 _hud.PushError(_session.LastCorrectionError.ToFloat());
+            }
+
+            int observedHits = _session.HitCount;
+            if (observedHits < _lastObservedHitCount)
+            {
+                // Fresh-session 重连会重置服务端命中计数，表现层同步换代基线。
+                _lastObservedHitCount = observedHits;
+            }
+            if (observedHits > _lastObservedHitCount)
+            {
+                // 对照轨弹道必须由已穿过网络的权威命中触发，不用本地延迟参数伪造到达时间。
+                int confirmations = Mathf.Min(4, observedHits - _lastObservedHitCount);
+                for (int i = 0; i < confirmations; i++) SpawnConfirmedProjectileFeedback();
+                _lastObservedHitCount = observedHits;
             }
         }
 
@@ -240,28 +291,23 @@ namespace KcpSyncCore.Runtime
         {
             if (_projectilePool == null) return;
             _projectilePool.Spawn(_predictedAvatar.position + Vector3.up * 0.9f, _predictedTarget.position + Vector3.up * 0.82f);
-            _pendingRawShots[_pendingRawShotCursor] = Mathf.Max(LogicStep, latencyMs * 0.002f);
-            _pendingRawShotCursor = (_pendingRawShotCursor + 1) % PendingRawShotCapacity;
         }
 
-        private void TickDelayedRawShots(float deltaTime)
+        private void SpawnConfirmedProjectileFeedback()
         {
-            for (int i = 0; i < _pendingRawShots.Length; i++)
-            {
-                if (_pendingRawShots[i] < 0f) continue;
-                _pendingRawShots[i] -= deltaTime;
-                if (_pendingRawShots[i] > 0f) continue;
-                _pendingRawShots[i] = -1f;
-                _projectilePool.Spawn(_snapshotAvatar.position + Vector3.up * 0.9f, _snapshotTarget.position + Vector3.up * 0.82f);
-            }
+            if (_projectilePool == null) return;
+            _projectilePool.Spawn(
+                _snapshotAvatar.position + Vector3.up * 0.9f,
+                _snapshotTarget.position + Vector3.up * 0.82f);
         }
 
         private void ApplyNetworkPreset(int latency, int jitter, int loss)
         {
+            if (_loopbackSession == null) return;
             latencyMs = latency;
             jitterMs = jitter;
             lossPercent = loss;
-            _session.ConfigureNetwork(latencyMs, jitterMs, lossPercent);
+            _loopbackSession.ConfigureNetwork(latencyMs, jitterMs, lossPercent);
         }
 
         private DemoHudData BuildHudData()
@@ -276,7 +322,10 @@ namespace KcpSyncCore.Runtime
             return new DemoHudData
             {
                 PredictionEnabled = _session.PredictionEnabled,
+                RealUdp = _udpClientTransport != null,
+                ConnectionState = _udpClientTransport != null ? _udpClientTransport.State : UdpConnectionState.Connected,
                 LocalTick = _session.LocalTick,
+                ObservedServerWorldTick = _session.ObservedServerWorldTick,
                 ServerAckTick = _session.ServerAckTick,
                 InputLead = inputLead,
                 CorrectionCount = _session.CorrectionCount,
@@ -295,6 +344,35 @@ namespace KcpSyncCore.Runtime
                 PlaybackSpeed = _session.PlaybackSpeed.ToFloat(),
                 Fps = _fps
             };
+        }
+
+        private void ReportUdpConnection()
+        {
+            if (_udpClientTransport == null) return;
+
+            UdpConnectionState state = _udpClientTransport.State;
+            if (!_hasReportedUdpConnectionState || state != _lastUdpConnectionState)
+            {
+                _hasReportedUdpConnectionState = true;
+                _lastUdpConnectionState = state;
+                Debug.Log(
+                    $"[KCP Sync Client] state={state} session={_udpClientTransport.SessionId} " +
+                    $"epoch={_udpClientTransport.Epoch} remote={_udpClientTransport.RemoteEndPoint}");
+            }
+
+            if (state == UdpConnectionState.Connected && Time.realtimeSinceStartup >= _nextUdpTelemetryLogTime)
+            {
+                _nextUdpTelemetryLogTime = Time.realtimeSinceStartup + 5f;
+                Debug.Log(
+                    $"[KCP Sync Client] tick={_session.LocalTick} world={_session.ObservedServerWorldTick} " +
+                    $"ack={_session.ServerAckTick} corrections={_session.CorrectionCount}");
+            }
+        }
+
+        private void OnDestroy()
+        {
+            _udpClientTransport?.Dispose();
+            _udpClientTransport = null;
         }
 
         private void BuildPresentation()
