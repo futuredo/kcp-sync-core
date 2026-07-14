@@ -1,0 +1,21 @@
+{
+  "name": "KcpSyncCore.Tests",
+  "rootNamespace": "KcpSyncCore.Tests",
+  "references": [
+    "KcpSyncCore.Core"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

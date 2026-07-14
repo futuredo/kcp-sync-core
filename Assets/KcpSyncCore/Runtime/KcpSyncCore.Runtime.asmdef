@@ -1,0 +1,16 @@
+{
+  "name": "KcpSyncCore.Runtime",
+  "rootNamespace": "KcpSyncCore.Runtime",
+  "references": [
+    "KcpSyncCore.Core"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

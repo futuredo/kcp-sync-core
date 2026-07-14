@@ -1,0 +1,16 @@
+{
+  "name": "KcpSyncCore.Core",
+  "rootNamespace": "KcpSyncCore.Core",
+  "references": [
+    "kcp2k.LowLevel"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
+}
