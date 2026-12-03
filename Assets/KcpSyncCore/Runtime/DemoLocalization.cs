@@ -37,14 +37,24 @@ namespace KcpSyncCore.Runtime
         public readonly string PredictionOnline;
         public readonly string PredictionBypassed;
         public readonly string SwitchLanguage;
+        public readonly string TransportLoopback;
+        public readonly string TransportConnecting;
+        public readonly string TransportConnected;
+        public readonly string TransportTimedOut;
 
-        public HeaderText(string title, string subtitle, string predictionOnline, string predictionBypassed, string switchLanguage)
+        public HeaderText(
+            string title, string subtitle, string predictionOnline, string predictionBypassed, string switchLanguage,
+            string transportLoopback, string transportConnecting, string transportConnected, string transportTimedOut)
         {
             Title = title;
             Subtitle = subtitle;
             PredictionOnline = predictionOnline;
             PredictionBypassed = predictionBypassed;
             SwitchLanguage = switchLanguage;
+            TransportLoopback = transportLoopback;
+            TransportConnecting = transportConnecting;
+            TransportConnected = transportConnected;
+            TransportTimedOut = transportTimedOut;
         }
     }
 
@@ -65,11 +75,14 @@ namespace KcpSyncCore.Runtime
         public readonly string Resent;
         public readonly string QueueHigh;
         public readonly string Overflow;
+        public readonly string RealUdpTitle;
+        public readonly string RealUdpNote;
 
         public NetworkText(
             string title, string baseLatency, string jitterWindow, string packetLoss, string presets,
             string lanPreset, string mobilePreset, string chaosPreset, string packetsTx, string delivered,
-            string dropped, string inFlight, string resent, string queueHigh, string overflow)
+            string dropped, string inFlight, string resent, string queueHigh, string overflow,
+            string realUdpTitle, string realUdpNote)
         {
             Title = title;
             BaseLatency = baseLatency;
@@ -86,6 +99,8 @@ namespace KcpSyncCore.Runtime
             Resent = resent;
             QueueHigh = queueHigh;
             Overflow = overflow;
+            RealUdpTitle = realUdpTitle;
+            RealUdpNote = realUdpNote;
         }
     }
 
@@ -170,17 +185,22 @@ namespace KcpSyncCore.Runtime
                 "DETERMINISTIC TICK · CLIENT PREDICTION · RECONCILIATION · ALLOCATION TELEMETRY",
                 "● PREDICTION ONLINE",
                 "● PREDICTION BYPASSED",
-                "中文"),
+                "中文",
+                "UDP: LOOPBACK",
+                "UDP: CONNECTING",
+                "UDP: CONNECTED",
+                "UDP: TIMED OUT"),
             new NetworkText(
                 "WEAK NETWORK INJECTOR", "BASE LATENCY", "JITTER WINDOW", "PACKET LOSS", "PRESETS",
-                "F1  LAN", "F2  4G", "F3  CHAOS", "PACKETS TX", "DELIVERED", "DROPPED", "IN FLIGHT",
-                "RESENT", "QUEUE HIGH", "OVERFLOW"),
+                "F1  LAN", "F2  4G", "F3  CHAOS", "PACKETS TX", "DELIVERED", "DROPPED", "QUEUE DEPTH",
+                "RESENT", "QUEUE HIGH", "OVERFLOW",
+                "REAL UDP ENDPOINT", "Path conditions are controlled outside this process."),
             new TelemetryText(
-                "ROLLBACK TELEMETRY", "LOCAL TICK", "SERVER ACK", "INPUT LEAD", "ticks", "CORRECTIONS",
+                "ROLLBACK TELEMETRY", "LOCAL TICK", "WORLD / INPUT ACK", "INPUT LEAD", "ticks", "CORRECTIONS",
                 "HIT CONFIRMS", "LAST CORRECTION ERROR", "CORE ALLOC / TICK", "JITTER BUFFER", "frames",
                 "TIME DILATION", "PRESENTATION FPS", "fps", "STATE HASH"),
             new HelpText(
-                "WASD / ARROWS  MOVE     J  JUMP     SPACE  FIRE PREDICTED PROJECTILE     R  INJECT AUTHORITY CORRECTION     P  TOGGLE PREDICTION     L  中文 / EN",
+                "WASD / ARROWS  MOVE     J  JUMP     SPACE  FIRE PREDICTED PROJECTILE     R  INJECT CORRECTION (LOOPBACK)     P  TOGGLE PREDICTION     L  中文 / EN",
                 "Visual transforms consume injected logic state; deterministic simulation never reads Transform or Update time.",
                 "▲ PREDICTED PATH — LOCAL INPUT APPLIED NOW",
                 "▲ PREDICTED PATH — DISABLED",
@@ -193,17 +213,22 @@ namespace KcpSyncCore.Runtime
                 "确定性 TICK · 客户端预测 · 回滚校正 · 分配监测",
                 "● 预测已启用",
                 "● 预测已旁路",
-                "EN"),
+                "EN",
+                "UDP：本地回环",
+                "UDP：正在连接",
+                "UDP：已连接",
+                "UDP：连接超时"),
             new NetworkText(
                 "弱网注入器", "基础延迟", "延迟抖动", "丢包率", "弱网预设",
-                "F1  局域网", "F2  4G", "F3  极端弱网", "发包数", "已送达", "已丢弃", "传输中",
-                "重传输入", "队列峰值", "缓冲溢出"),
+                "F1  局域网", "F2  4G", "F3  极端弱网", "发包数", "已送达", "已丢弃", "队列深度",
+                "重传输入", "队列峰值", "缓冲溢出",
+                "真实 UDP 端点", "链路延迟、抖动与丢包由进程外的网络环境控制。"),
             new TelemetryText(
-                "回滚遥测", "本地帧", "服务端确认", "输入领先", "帧", "校正次数",
+                "回滚遥测", "本地帧", "世界帧 / 输入确认", "输入领先", "帧", "校正次数",
                 "命中确认", "最近校正误差", "核心分配 / TICK", "抖动缓冲", "帧",
                 "时间膨胀", "表现帧率", "FPS", "状态哈希"),
             new HelpText(
-                "WASD / 方向键  移动     J  跳跃     空格  发射预测弹丸     R  注入权威校正     P  切换预测     L  中 / EN",
+                "WASD / 方向键  移动     J  跳跃     空格  发射预测弹丸     R  注入权威校正（回环）     P  切换预测     L  中 / EN",
                 "表现 Transform 只消费逻辑状态；确定性模拟不读取 Transform，也不依赖 Update 时间。",
                 "▲ 预测路径 — 本地输入立即生效",
                 "▲ 预测路径 — 已关闭",

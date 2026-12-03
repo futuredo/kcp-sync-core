@@ -75,6 +75,38 @@ namespace KcpSyncCore.Math
 
         public static Fp Lerp(Fp from, Fp to, Fp alpha) => from + (to - from) * alpha;
 
+        /// <summary>
+        /// 在 [-180, 180] 表示域内沿最短圆弧插值角度。全程只使用整数 Raw，避免快照表现层
+        /// 从 180 度到 -135 度时错误地绕行 315 度，也不把浮点取模带入可复现状态采样。
+        /// </summary>
+        public static Fp LerpAngleDegrees(Fp from, Fp to, Fp alpha)
+        {
+            alpha = Clamp(alpha, Zero, One);
+            long fullTurnRaw = (long)360 << FractionalBits;
+            long halfTurnRaw = (long)180 << FractionalBits;
+            long deltaRaw = ((long)to.Raw - from.Raw) % fullTurnRaw;
+            if (deltaRaw > halfTurnRaw)
+            {
+                deltaRaw -= fullTurnRaw;
+            }
+            else if (deltaRaw < -halfTurnRaw)
+            {
+                deltaRaw += fullTurnRaw;
+            }
+
+            long resultRaw = from.Raw + ((deltaRaw * alpha.Raw) >> FractionalBits);
+            if (resultRaw > halfTurnRaw)
+            {
+                resultRaw -= fullTurnRaw;
+            }
+            else if (resultRaw < -halfTurnRaw)
+            {
+                resultRaw += fullTurnRaw;
+            }
+
+            return FromRaw(Saturate(resultRaw));
+        }
+
         public static Fp Sqrt(Fp value)
         {
             if (value.Raw < 0)

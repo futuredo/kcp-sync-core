@@ -36,7 +36,31 @@ namespace KcpSyncCore.Editor
                 throw new IOException($"Failed to save demo scene to '{ScenePath}'.");
             }
 
-            // Build Settings 也由脚本写入，使本地菜单和 CI -executeMethod 得到相同入口场景。
+            ConfigureBuildInputs();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log($"[KCP Sync Core] Demo scene generated: {ScenePath}");
+        }
+
+        /// <summary>
+        /// Player 构建只要求一个已提交、可读取的 bootstrap 场景。重复删除再创建会产生随机 local fileID，
+        /// 使一次无内容变化的构建污染 Git 工作区；因此仅在场景缺失时生成，否则复用已验证资产。
+        /// </summary>
+        public static void EnsureDemoSceneForBuild()
+        {
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null)
+            {
+                BuildDemoScene();
+                return;
+            }
+
+            ConfigureBuildInputs();
+            AssetDatabase.SaveAssets();
+        }
+
+        private static void ConfigureBuildInputs()
+        {
+            // Build Settings 由脚本写入，使本地菜单和 CI -executeMethod 得到相同入口场景。
             EditorBuildSettings.scenes = new[]
             {
                 new EditorBuildSettingsScene(ScenePath, true)
@@ -46,10 +70,6 @@ namespace KcpSyncCore.Editor
             PlayerSettings.productName = "KCP Sync Core - Prediction Lab";
             PlayerSettings.bundleVersion = "1.0.0";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.futuredo.kcpsynccore");
-
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
-            Debug.Log($"[KCP Sync Core] Demo scene generated: {ScenePath}");
         }
 
         /// <summary>

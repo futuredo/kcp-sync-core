@@ -11,13 +11,13 @@ namespace KcpSyncCore.Protocol
     public static class PacketCodec
     {
         // 修改字段顺序或尺寸必须同步提升协议版本；这些常量是线上格式的一部分，而非实现细节。
-        private const byte ProtocolVersion = 1;
+        private const byte ProtocolVersion = 2;
         private const byte InputPacketType = 0xA1;
         private const byte SnapshotPacketType = 0xB2;
         private const int PlayerInputSize = 9;
         private const int EntityStateSize = 32;
         private const int InputHeaderSize = 4;
-        private const int SnapshotSize = 2 + 4 + 4 + EntityStateSize + 8 + 4 + 4;
+        private const int SnapshotSize = 2 + 4 + 4 + 4 + EntityStateSize + 8 + 4 + 4;
 
         public static int WriteInputBatch(Span<byte> destination, ReadOnlySpan<PlayerInput> inputs)
         {
@@ -90,6 +90,7 @@ namespace KcpSyncCore.Protocol
             destination[offset++] = SnapshotPacketType;
             destination[offset++] = ProtocolVersion;
             WriteUInt32(destination, ref offset, snapshot.Sequence);
+            WriteUInt32(destination, ref offset, snapshot.ServerWorldTick);
             WriteUInt32(destination, ref offset, snapshot.LastProcessedInputTick);
             WriteEntityState(destination, ref offset, in snapshot.Player);
             WriteFpVector2(destination, ref offset, snapshot.TargetPosition);
@@ -108,6 +109,7 @@ namespace KcpSyncCore.Protocol
 
             int offset = 2;
             snapshot.Sequence = ReadUInt32(source, ref offset);
+            snapshot.ServerWorldTick = ReadUInt32(source, ref offset);
             snapshot.LastProcessedInputTick = ReadUInt32(source, ref offset);
             snapshot.Player = ReadEntityState(source, ref offset);
             snapshot.TargetPosition = ReadFpVector2(source, ref offset);

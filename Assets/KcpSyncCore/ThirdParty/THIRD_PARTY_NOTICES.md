@@ -12,6 +12,12 @@ The local `KcpLoopbackTransport` is original adapter code. It sends client input
 vendored KCP state machine while state snapshots remain unreliable/sequenced, matching the
 different delivery semantics required by prediction input and transient world snapshots.
 
+Local patch on the vendored state machine: `Kcp.DiscardImpossibleHeadSegments` removes a
+receive-queue prefix whose fragment count cannot fit in `rcv_wnd`. Upstream V1.41 leaves
+`PeekSize` negative for that prefix and blocks every later reliable message. Fragmented
+messages that still fit in the window are unchanged. No other KCP behavior is intentionally
+modified.
+
 ## Noto Sans SC
 
 - Upstream: `https://github.com/google/fonts/tree/main/ofl/notosanssc`
