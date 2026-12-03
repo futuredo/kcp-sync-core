@@ -272,6 +272,49 @@ namespace kcp2k
             return length;
         }
 
+        // kcp-sync-core local patch (not upstream kcp2k V1.41):
+        // PeekSize stays negative forever when the head segment claims more fragments
+        // than rcv_wnd can hold, and every later reliable message waits behind it.
+        // Drop only that impossible prefix. A fragmented message that still fits in
+        // the window is left untouched so a normal multi-segment payload can assemble.
+        // Returns the number of segments removed.
+        public int DiscardImpossibleHeadSegments()
+        {
+            int removed = 0;
+            int guardLimit = rcv_wnd > int.MaxValue ? int.MaxValue : (int)rcv_wnd + 1;
+            for (int guard = 0; guard < guardLimit; guard++)
+            {
+                bool wasFull = (uint)rcv_queue.Count >= rcv_wnd;
+                int batch = 0;
+                while (rcv_queue.Count > 0)
+                {
+                    Segment head = rcv_queue.Peek();
+                    if (head.frg + 1u <= rcv_wnd)
+                    {
+                        break;
+                    }
+
+                    SegmentDelete(rcv_queue.Dequeue());
+                    batch++;
+                }
+
+                if (batch == 0)
+                {
+                    break;
+                }
+
+                removed += batch;
+                if (wasFull && (uint)rcv_queue.Count < rcv_wnd)
+                {
+                    probe |= ASK_TELL;
+                }
+
+                MoveReceiveBufferReadySegmentsToQueue();
+            }
+
+            return removed;
+        }
+
         // ikcp_send
         // splits message into MTU sized fragments, adds them to snd_queue.
         public int Send(byte[] buffer, int offset, int len)

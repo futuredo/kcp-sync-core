@@ -323,8 +323,20 @@ namespace KcpSyncCore.Networking
                     }
                     break;
                 case UdpWireKind.KcpSegment:
-                    if (payload.Length >= Kcp.OVERHEAD &&
-                        _kcp.Input(_wireReceive, UdpWireCodec.HeaderSize, payload.Length) == 0)
+                    if (payload.Length < Kcp.OVERHEAD || _kcp == null)
+                    {
+                        _packetsDropped++;
+                        break;
+                    }
+
+                    int inputResult = _kcp.Input(_wireReceive, UdpWireCodec.HeaderSize, payload.Length);
+                    int discarded = _kcp.DiscardImpossibleHeadSegments();
+                    if (discarded > 0)
+                    {
+                        _packetsDropped += discarded;
+                    }
+
+                    if (inputResult == 0)
                     {
                         _lastReceiveMs = _nowMs;
                     }

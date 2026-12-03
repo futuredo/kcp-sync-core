@@ -116,7 +116,7 @@ mkdir -p "$PWD/TestResults"
   -logFile "$PWD/TestResults/editmode.log"
 ```
 
-当前共有 47 个 EditMode 测试，除确定性、协议 golden bytes、回滚重演、长时间播放与本地化外，还覆盖 UDP wire malformed 包拒绝、真实 localhost 握手、动态 KCP conversation、输入 ACK、裸 UDP 快照、方向约束、可观测超时、旧 Hello 重放、KCP 队头防毒与 fresh-session 状态重置。弱网 soak 测试会在指定运行时下检查预热后的 loopback Core 分配；该断言不代表整个 Unity Player 或 Socket 运行时均无托管分配。
+当前共有 49 个 EditMode 测试，除确定性、协议 golden bytes、回滚重演、长时间播放与本地化外，还覆盖 UDP wire malformed 包拒绝、真实 localhost 握手、动态 KCP conversation、输入 ACK、裸 UDP 快照、方向约束、可观测超时、旧 Hello 重放、KCP 队头防毒、超过接收窗口的 KCP 分片丢弃、窗口内分片重组与 fresh-session 状态重置。弱网 soak 测试会在指定运行时下检查预热后的 loopback Core 分配；该断言不代表整个 Unity Player 或 Socket 运行时均无托管分配。
 
 HUD 中的“队列深度”是 transport-specific 诊断：loopback 表示模拟 wire 在途数，UDP 客户端表示待消费快照数，Dedicated Server 当前不暴露队列深度。它不是跨 Transport 统一的网络在途包指标。
 

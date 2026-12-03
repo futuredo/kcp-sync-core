@@ -49,6 +49,8 @@ UDP 外层头固定为 24 字节，包含 magic、wire version、kind、header s
 
 `SessionId` 或 `Epoch` 变化代表 fresh gameplay session。Client Runner 重建预测历史、快照序号与 ACK；Server Runner 重建输入环、权威世界与命中计数。这是明确的 fresh-session 语义，不是 resume。
 
+可靠输入仍走 kcp2k。接收窗口装不下的 KCP 分片（`frg + 1 > rcv_wnd`）会在 `PeekSize` 之前从队首移除，避免这种报文让后续输入永远不可读。仍能装进窗口的分片，包括超过单段 MSS 的正常输入，会按 KCP 重组；重组结果若超过应用层缓冲，则整条消息丢弃而不是重置会话。预分配 scratch 仍然放不下时，端点发送 Disconnect 并进入可观察的 TimedOut，而不是把队首留在原地。
+
 ## 缓冲区与容量策略
 
 热路径应使用启动时分配的定长环形缓冲。写满时必须有显式策略：输入历史通常不能静默覆盖未确认数据，应计数并暴露为诊断错误；远端快照可以按 Tick 淘汰最旧项；弱网调度队列应以交付 Tick/时间排序，并统计因容量或模拟丢包造成的丢弃。

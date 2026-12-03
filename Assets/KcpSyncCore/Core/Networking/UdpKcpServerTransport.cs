@@ -20,8 +20,9 @@ namespace KcpSyncCore.Networking
         private const int WelcomePayloadSize = 12;
         private const int MaxApplicationPayloadSize = DeterministicNetworkSimulator.MaxPacketSize;
         private const int MaxWirePayloadSize = UdpWireCodec.MaxDatagramSize - UdpWireCodec.HeaderSize;
-        // Kcp.Input 信任 wire segment 的 len，不保证它小于本地 MSS；按外层最大 KCP payload
-        // 计算恶意但可被接受的 128 片消息上界，确保仍能从队首完整丢弃。
+        // Kcp.Input 信任 wire segment 的 len，不保证它小于本地 MSS。接收窗口至少为 128，
+        // 可重组消息的上界按“外层最大 KCP payload × 窗口”预分配。超过窗口的分片不会进入这里，
+        // 它们由 Kcp.DiscardImpossibleHeadSegments 在 PeekSize 之前丢掉。
         private const int MaxKcpMessageSize = (MaxWirePayloadSize - Kcp.OVERHEAD) * 128;
 
         private readonly Socket _socket;
@@ -152,6 +153,9 @@ namespace KcpSyncCore.Networking
                 return false;
             }
 
+            // 装不进接收窗口的恶意分片不会出现在 PeekSize 里，必须先从队首拿掉，
+            // 否则后面的合法输入永远不可见。
+            NoteDiscardedKcpSegments(_kcp.DiscardImpossibleHeadSegments());
             int available = _kcp.PeekSize();
             if (available <= 0)
             {
@@ -167,8 +171,14 @@ namespace KcpSyncCore.Networking
                 if (available <= scratch.Length && _kcp.Receive(scratch, available) > 0)
                 {
                     _packetsDropped++;
+                    length = 0;
+                    return false;
                 }
 
+                // scratch 仍放不下时，Receive 不会出队。结束本会话，避免队首永久卡住。
+                SendWire(UdpWireKind.Disconnect, ReadOnlySpan<byte>.Empty);
+                EnterTimedOut();
+                _packetsDropped++;
                 length = 0;
                 return false;
             }
@@ -296,8 +306,15 @@ namespace KcpSyncCore.Networking
                     }
                     break;
                 case UdpWireKind.KcpSegment:
-                    if (payload.Length >= Kcp.OVERHEAD &&
-                        _kcp.Input(_wireReceive, UdpWireCodec.HeaderSize, payload.Length) == 0)
+                    if (payload.Length < Kcp.OVERHEAD || _kcp == null)
+                    {
+                        _packetsDropped++;
+                        break;
+                    }
+
+                    int inputResult = _kcp.Input(_wireReceive, UdpWireCodec.HeaderSize, payload.Length);
+                    NoteDiscardedKcpSegments(_kcp.DiscardImpossibleHeadSegments());
+                    if (inputResult == 0)
                     {
                         _lastReceiveMs = _nowMs;
                     }
@@ -448,6 +465,14 @@ namespace KcpSyncCore.Networking
             catch (ObjectDisposedException)
             {
                 return false;
+            }
+        }
+
+        private void NoteDiscardedKcpSegments(int discardedSegments)
+        {
+            if (discardedSegments > 0)
+            {
+                _packetsDropped += discardedSegments;
             }
         }
 

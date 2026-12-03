@@ -248,6 +248,83 @@ namespace KcpSyncCore.Tests
         }
 
         [Test]
+        public void ImpossibleKcpFragment_DoesNotBlockTheFollowingReliableInput()
+        {
+            using (UdpKcpServerTransport server = new UdpKcpServerTransport(0, sessionSeed: 0xF2A60001UL))
+            using (Socket peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                EndPoint serverEndPoint = new IPEndPoint(IPAddress.Loopback, server.LocalPort);
+                byte[] datagram = new byte[UdpWireCodec.MaxDatagramSize];
+                byte[] noncePayload = new byte[sizeof(ulong)];
+                byte[] segment = new byte[KcpSegmentOverhead + 8];
+
+                SendHello(peer, serverEndPoint, datagram, noncePayload, 0xF2A6UL);
+                PumpServerUntilDelivered(server, 0);
+                Assert.That(server.State, Is.EqualTo(UdpConnectionState.Connected));
+
+                byte[] first = { 0x11, 0x22, 0x33, 0x44 };
+                byte[] poison = { 0xEE };
+                byte[] second = { 0x01, 0x02, 0x03, 0x04 };
+                long deliveredBefore = server.Stats.PacketsDelivered;
+                SendKcpPush(peer, serverEndPoint, datagram, segment, server, sn: 0, fragment: 0, first);
+                SendKcpPush(peer, serverEndPoint, datagram, segment, server, sn: 1, fragment: 255, poison);
+                SendKcpPush(peer, serverEndPoint, datagram, segment, server, sn: 2, fragment: 0, second);
+                PumpServerUntilDelivered(server, deliveredBefore + 2);
+
+                long droppedBefore = server.Stats.PacketsDropped;
+
+                byte[] received = new byte[8];
+                Assert.That(server.TryReceive(NetworkDirection.ClientToServer, received, out int firstLength), Is.True);
+                CollectionAssert.AreEqual(first, new ArraySegment<byte>(received, 0, firstLength));
+                Assert.That(server.TryReceive(NetworkDirection.ClientToServer, received, out int secondLength), Is.True,
+                    "A PUSH whose fragment count cannot fit the receive window must not stall the next input.");
+                CollectionAssert.AreEqual(second, new ArraySegment<byte>(received, 0, secondLength));
+                Assert.That(server.TryReceive(NetworkDirection.ClientToServer, received, out int extraLength), Is.False);
+                Assert.That(extraLength, Is.Zero);
+                Assert.That(server.Stats.PacketsDropped, Is.GreaterThan(droppedBefore));
+                Assert.That(server.State, Is.EqualTo(UdpConnectionState.Connected),
+                    "One impossible fragment is discarded; it does not by itself reset the fresh-session slot.");
+            }
+        }
+
+        [Test]
+        public void FragmentedReliableInput_WithinReceiveWindowIsReassembled()
+        {
+            using (UdpKcpServerTransport server = new UdpKcpServerTransport(0, sessionSeed: 0xF2A60002UL))
+            using (UdpKcpClientTransport client = new UdpKcpClientTransport(
+                       "127.0.0.1",
+                       server.LocalPort,
+                       clientNonce: 0xF2A60002UL))
+            {
+                Connect(server, client);
+                // MSS is MTU 512 minus the 24-byte KCP header. 500 bytes must cross as two fragments.
+                byte[] payload = new byte[500];
+                for (int i = 0; i < payload.Length; i++)
+                {
+                    payload[i] = (byte)(i * 17 + 3);
+                }
+
+                byte[] destination = new byte[payload.Length];
+                Assert.That(client.Send(NetworkDirection.ClientToServer, payload), Is.True);
+
+                int receivedLength = 0;
+                for (int i = 0; i < 2000 && receivedLength == 0; i++)
+                {
+                    client.Advance(1);
+                    server.Advance(1);
+                    server.TryReceive(NetworkDirection.ClientToServer, destination, out receivedLength);
+                    client.Advance(0);
+                }
+
+                Assert.That(receivedLength, Is.EqualTo(payload.Length),
+                    "A fragmented input that still fits the receive window must be reassembled, not discarded.");
+                CollectionAssert.AreEqual(payload, new ArraySegment<byte>(destination, 0, receivedLength));
+                Assert.That(server.State, Is.EqualTo(UdpConnectionState.Connected));
+            }
+        }
+
+        [Test]
         public void DisconnectThenHelloInSamePumpPreservesObservableTimedOutState()
         {
             using (UdpKcpServerTransport server = new UdpKcpServerTransport(0, sessionSeed: 0xD15C0DEUL))
@@ -352,6 +429,45 @@ namespace KcpSyncCore.Tests
             int length = UdpWireCodec.Write(datagram, kind, sessionId, epoch, payload);
             Assert.That(length, Is.GreaterThan(0));
             Assert.That(socket.SendTo(datagram, 0, length, SocketFlags.None, destination), Is.EqualTo(length));
+        }
+
+        private const byte KcpPushCommand = 81;
+        private const int KcpSegmentOverhead = 24;
+
+        private static void SendKcpPush(
+            Socket socket,
+            EndPoint destination,
+            byte[] datagram,
+            byte[] segment,
+            UdpKcpServerTransport server,
+            uint sn,
+            byte fragment,
+            ReadOnlySpan<byte> payload)
+        {
+            int offset = 0;
+            BinaryPrimitives.WriteUInt32LittleEndian(segment.AsSpan(offset, 4), server.ConversationId);
+            offset += 4;
+            segment[offset++] = KcpPushCommand;
+            segment[offset++] = fragment;
+            BinaryPrimitives.WriteUInt16LittleEndian(segment.AsSpan(offset, 2), 128);
+            offset += 2;
+            BinaryPrimitives.WriteUInt32LittleEndian(segment.AsSpan(offset, 4), 0);
+            offset += 4;
+            BinaryPrimitives.WriteUInt32LittleEndian(segment.AsSpan(offset, 4), sn);
+            offset += 4;
+            BinaryPrimitives.WriteUInt32LittleEndian(segment.AsSpan(offset, 4), 0);
+            offset += 4;
+            BinaryPrimitives.WriteUInt32LittleEndian(segment.AsSpan(offset, 4), (uint)payload.Length);
+            offset += 4;
+            payload.CopyTo(segment.AsSpan(offset, payload.Length));
+            SendWire(
+                socket,
+                destination,
+                datagram,
+                UdpWireKind.KcpSegment,
+                server.SessionId,
+                server.Epoch,
+                new ReadOnlySpan<byte>(segment, 0, offset + payload.Length));
         }
 
         private static void PumpServerUntilDelivered(
