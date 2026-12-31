@@ -46,8 +46,11 @@ namespace KcpSyncCore.Networking
                 _snapshotQueue[i] = new byte[DeterministicNetworkSimulator.MaxPacketSize];
             }
 
-            _clientKcp = new Kcp(ConversationId, OnClientKcpOutput);
-            _serverKcp = new Kcp(ConversationId, OnServerKcpOutput);
+            // 弱网会让未确认分段堆积。构造期预留池和队列容量，避免稍后重新分配。
+            const int initialSegments = 64;
+            const int initialQueueCapacity = 128;
+            _clientKcp = new Kcp(ConversationId, OnClientKcpOutput, initialSegments, initialQueueCapacity);
+            _serverKcp = new Kcp(ConversationId, OnServerKcpOutput, initialSegments, initialQueueCapacity);
             ConfigureKcp(_clientKcp);
             ConfigureKcp(_serverKcp);
             _clientKcp.Update(0);
