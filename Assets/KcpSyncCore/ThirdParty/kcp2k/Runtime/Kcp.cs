@@ -66,15 +66,15 @@ namespace kcp2k
         internal int fastresend;
         internal int fastlimit;
         internal bool nocwnd;        // congestion control, negated. heavily restricts send/recv window sizes.
-        internal readonly Queue<Segment> snd_queue = new Queue<Segment>(16); // send queue
-        internal readonly Queue<Segment> rcv_queue = new Queue<Segment>(16); // receive queue
+        internal readonly Queue<Segment> snd_queue; // send queue
+        internal readonly Queue<Segment> rcv_queue; // receive queue
         // snd_buffer needs index removals.
         // C# LinkedList allocates for each entry, so let's keep List for now.
-        internal readonly List<Segment> snd_buf = new List<Segment>(16);   // send buffer
+        internal readonly List<Segment> snd_buf;   // send buffer
         // rcv_buffer needs index insertions and backwards iteration.
         // C# LinkedList allocates for each entry, so let's keep List for now.
-        internal readonly List<Segment> rcv_buf = new List<Segment>(16);   // receive buffer
-        internal readonly List<AckItem> acklist = new List<AckItem>(16);
+        internal readonly List<Segment> rcv_buf;   // receive buffer
+        internal readonly List<AckItem> acklist;
 
         // memory buffer
         // size depends on MTU.
@@ -86,20 +86,31 @@ namespace kcp2k
 
         // segment pool to avoid allocations in C#.
         // this is not part of the original C code.
-        readonly Pool<Segment> SegmentPool = new Pool<Segment>(
-            // create new segment
-            () => new Segment(),
-            // reset segment before reuse
-            (segment) => segment.Reset(),
-            // initial capacity
-            32
-        );
+        readonly Pool<Segment> SegmentPool;
 
         // ikcp_create
         // create a new kcp control object, 'conv' must equal in two endpoint
         // from the same connection.
         public Kcp(uint conv, Action<byte[], int> output)
+            : this(conv, output, 32, 16)
         {
+        }
+
+        // kcp-sync-core local patch: reserve capacity before the simulated session starts.
+        public Kcp(uint conv, Action<byte[], int> output, int initialSegments, int initialQueueCapacity)
+        {
+            if (initialSegments < 0)
+                throw new ArgumentOutOfRangeException(nameof(initialSegments));
+            if (initialQueueCapacity < 0)
+                throw new ArgumentOutOfRangeException(nameof(initialQueueCapacity));
+
+            snd_queue = new Queue<Segment>(initialQueueCapacity);
+            rcv_queue = new Queue<Segment>(initialQueueCapacity);
+            snd_buf = new List<Segment>(initialQueueCapacity);
+            rcv_buf = new List<Segment>(initialQueueCapacity);
+            acklist = new List<AckItem>(initialQueueCapacity);
+            SegmentPool = new Pool<Segment>(() => new Segment(), segment => segment.Reset(), initialSegments);
+
             this.conv   = conv;
             this.output = output;
             snd_wnd = WND_SND;

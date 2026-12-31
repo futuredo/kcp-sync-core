@@ -8,6 +8,9 @@
 - Included scope: low-level KCP state machine and its pool/segment helpers only; socket/high-level code is excluded.
 - License: MIT. See `kcp2k/LICENSE`.
 
+The local `Kcp.cs` patch adds an optional constructor that sets initial segment-pool and queue
+capacity. The original constructor retains the previous capacities (32 segments and 16 entries per queue).
+
 The local `KcpLoopbackTransport` is original adapter code. It sends client input through the
 vendored KCP state machine while state snapshots remain unreliable/sequenced, matching the
 different delivery semantics required by prediction input and transient world snapshots.
